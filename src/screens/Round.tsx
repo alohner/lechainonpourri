@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
+import * as A from '../audio';
 import { lines } from '../data/phrases';
 import * as L from '../game/logic';
 import { useStore } from '../game/store';
 import type { GameState } from '../game/types';
 import { formatTime, useNow, vibrate } from '../hooks';
-import { Avatar, Btn, cx, IconBtn, MenuIcon, QuestionCard, ReadAloud, Screen, Stat, UndoButton } from '../ui';
+import { Avatar, Btn, cx, IconBtn, MenuIcon, QuestionCard, ReadAloud, Screen, SoundToggle, Stat, UndoButton } from '../ui';
 
 export function GameHeader({ eyebrow, title, right }: { eyebrow: string; title?: React.ReactNode; right?: React.ReactNode }) {
   const go = useStore((s) => s.go);
@@ -19,7 +20,10 @@ export function GameHeader({ eyebrow, title, right }: { eyebrow: string; title?:
           {title && <h1 className="m-0 truncate font-display text-2xl leading-tight font-bold md:text-4xl">{title}</h1>}
         </div>
       </div>
-      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+      <div className="flex shrink-0 items-center gap-2">
+        <SoundToggle />
+        {right}
+      </div>
     </div>
   );
 }
@@ -37,6 +41,10 @@ export function RoundIntro({ game }: { game: GameState }) {
   const starter = L.playerById(game, r.starterId)!;
   const alive = L.alivePlayers(game);
   const final = r.multiplier === 3;
+  useEffect(() => {
+    if (r.index === 0) A.playTheme();
+    return () => A.stopTheme();
+  }, [r.index]);
   const phrase =
     r.index === 0
       ? lines.opening
@@ -46,7 +54,17 @@ export function RoundIntro({ game }: { game: GameState }) {
 
   return (
     <Screen>
-      <GameHeader eyebrow={roundLabel(game)} right={<UndoButton />} />
+      <GameHeader
+        eyebrow={roundLabel(game)}
+        right={
+          <>
+            <IconBtn label="Jouer le générique" onClick={() => A.playTheme()}>
+              <span aria-hidden className="text-xl">♪</span>
+            </IconBtn>
+            <UndoButton />
+          </>
+        }
+      />
       <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
         <span className="font-display text-[7rem] leading-none font-bold tabular md:text-[10rem]">{formatTime(r.durationSec * 1000)}</span>
         <div className="flex items-center gap-4">
@@ -61,7 +79,10 @@ export function RoundIntro({ game }: { game: GameState }) {
           <ReadAloud>{phrase}</ReadAloud>
         </div>
       </div>
-      <Btn className="h-20 shrink-0 text-2xl wide:mx-auto wide:w-[480px]" onClick={() => act(L.startRound)}>
+      <Btn className="h-20 shrink-0 text-2xl wide:mx-auto wide:w-[480px]" onClick={() => {
+          A.stopTheme();
+          act(L.startRound);
+        }}>
         Démarrer le chrono
       </Btn>
     </Screen>
@@ -102,6 +123,21 @@ export function Playing({ game }: { game: GameState }) {
   const banked = L.roundBanked(game);
   const running = game.timer.running;
   const warned = useRef(false);
+  const sec = Math.ceil(left / 1000);
+
+  // musique d'ambiance tant que le chrono tourne
+  useEffect(() => {
+    if (running) A.startAmbience('round');
+    else A.stopAmbience();
+  }, [running]);
+  useEffect(() => () => A.stopAmbience(), []);
+
+  // tic-tac des 10 dernières secondes
+  useEffect(() => {
+    if (!running) return;
+    A.duckAmbience(sec <= 10);
+    if (sec <= 10 && sec > 0) A.tick(sec % 2 === 0);
+  }, [sec, running]);
 
   // fin du chrono, vibration à 10 s
   useEffect(() => {
@@ -113,6 +149,7 @@ export function Playing({ game }: { game: GameState }) {
     if (left > 10_000) warned.current = false;
     if (left <= 0) {
       vibrate([400, 150, 400]);
+      A.timeUp();
       act((g, c) => L.endRound(g, c.now));
     }
   }, [left, running, act]);
@@ -121,7 +158,10 @@ export function Playing({ game }: { game: GameState }) {
 
   const controls = (
     <div className="flex shrink-0 flex-col gap-3">
-      <Btn variant="outline" className="h-16 text-xl tracking-wider md:h-20 md:text-2xl" disabled={!running || game.chainIndex === 0} onClick={() => act(L.bank)}>
+      <Btn variant="outline" className="h-16 text-xl tracking-wider md:h-20 md:text-2xl" disabled={!running || game.chainIndex === 0} onClick={() => {
+        A.bankChime(L.chainValue(game));
+        act(L.bank);
+      }}>
         BANQUE{game.chainIndex > 0 && ` · ${L.chainValue(game)}`}
       </Btn>
       <div className="grid grid-cols-2 gap-3">

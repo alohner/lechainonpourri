@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import * as A from '../audio';
 import { lines } from '../data/phrases';
 import * as L from '../game/logic';
 import { useStore } from '../game/store';
@@ -33,6 +35,10 @@ export function HeadToHead({ game }: { game: GameState }) {
   const finalists = L.alivePlayers(game);
   const duelRound = L.currentRound(game);
   const { steel } = L.steelAndWeak(game, duelRound);
+  useEffect(() => {
+    A.startAmbience('vote');
+    return () => A.stopAmbience();
+  }, []);
 
   if (h.order.length !== 2) {
     return (
@@ -134,6 +140,10 @@ export function HeadToHead({ game }: { game: GameState }) {
 export function Winner({ game }: { game: GameState }) {
   const { settings, quitGame, go } = useStore();
   const w = L.playerById(game, game.winnerId)!;
+  useEffect(() => {
+    A.playTheme(true);
+    return () => A.stopTheme();
+  }, []);
   const order = game.rounds.flatMap((r) => r.eliminatedIds.map((id) => ({ r: r.index, p: L.playerById(game, id)! })));
 
   return (

@@ -22,6 +22,8 @@ type Store = {
   upsertQuestion: (q: Question) => void;
   deleteQuestion: (id: string) => void;
   updatePlayer: (id: string, patch: Partial<Player>) => void;
+  sound: boolean;
+  toggleSound: () => void;
   familyVersion: string | null; // version des données famille appliquée sur cet appareil
   applyFamily: (data: FamilyData) => void;
   go: (v: View) => void;
@@ -63,6 +65,8 @@ export const useStore = create<Store>()(
           set({ questions: qs.some((x) => x.id === q.id) ? qs.map((x) => (x.id === q.id ? q : x)) : [q, ...qs] });
         },
         deleteQuestion: (id) => set({ questions: get().questions.filter((q) => q.id !== id) }),
+        sound: true,
+        toggleSound: () => set({ sound: !get().sound }),
         familyVersion: null,
         applyFamily: (data) =>
           set({
@@ -141,7 +145,7 @@ export const useStore = create<Store>()(
     {
       name: 'chainon-pourri',
       version: 1,
-      partialize: (s) => ({ settings: s.settings, questions: s.questions, roster: s.roster, game: s.game, history: s.history, familyVersion: s.familyVersion }),
+      partialize: (s) => ({ settings: s.settings, questions: s.questions, roster: s.roster, game: s.game, history: s.history, familyVersion: s.familyVersion, sound: s.sound }),
     },
   ),
 );

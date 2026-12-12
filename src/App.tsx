@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setMuted } from './audio';
 import { startFamilySync, type SyncStatus } from './familySync';
 import { useStore } from './game/store';
 import { useWakeLock } from './hooks';
@@ -15,6 +16,8 @@ export default function App() {
   const view = useStore((s) => s.view);
   const inGame = view === 'game' && game !== null;
   useWakeLock(game !== null && game.phase !== 'winner');
+  const sound = useStore((s) => s.sound);
+  useEffect(() => setMuted(!sound), [sound]);
   const [sync, setSync] = useState<SyncStatus>({ state: 'idle' });
   useEffect(() => startFamilySync(setSync), []);
 

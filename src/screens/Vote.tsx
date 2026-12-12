@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import * as A from '../audio';
 import { ELIMINATION_PHRASES, FAREWELL, lines } from '../data/phrases';
 import * as L from '../game/logic';
 import { useStore } from '../game/store';
@@ -21,6 +22,10 @@ export function Vote({ game }: { game: GameState }) {
   const [picking, setPicking] = useState(false);
   const [picks, setPicks] = useState<string[]>([]);
   const [qIdx, setQIdx] = useState(0);
+  useEffect(() => {
+    A.startAmbience('vote');
+    return () => A.stopAmbience();
+  }, []);
 
   const status =
     total === 0
@@ -161,6 +166,7 @@ export function Elimination({ game }: { game: GameState }) {
   const votes = r.voteLog.filter((id) => id === p.id).length;
   const { weak } = L.steelAndWeak(game, r);
   const last = e.idx === e.queue.length - 1;
+  useEffect(() => A.gong(), [e.idx]);
   const statLine = weak ? (r.eliminatedIds.includes(weak.id) ? lines.afterVoteSame(weak.name) : lines.afterVote(weak.name)) : null;
 
   return (
