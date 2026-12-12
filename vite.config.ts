@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
+import { publish, publishState } from './scripts/publish-lib.ts';
 
 const FAMILY_FILE = 'famille/famille.json';
 
@@ -11,6 +12,15 @@ const FAMILY_FILE = 'famille/famille.json';
 const familyFile = (): Plugin => ({
   name: 'famille-json',
   configureServer(server) {
+    const json = (res: import('node:http').ServerResponse, data: unknown) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(data));
+    };
+    server.middlewares.use('/__publier', (req, res) => {
+      if (req.method === 'POST') {
+        publish().then((r) => json(res, r), (e) => json(res, { ok: false, message: String(e) }));
+      } else json(res, publishState());
+    });
     server.middlewares.use('/__famille', (req, res) => {
       if (req.method === 'GET') {
         if (!existsSync(FAMILY_FILE)) {

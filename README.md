@@ -15,11 +15,11 @@ Sur la tablette : l'ouvrir dans Chrome, puis menu ⋮ → « Installer l'applica
 
 ## Préparer la partie sur le Mac, jouer sur la tablette
 
-1. `npm run dev`, puis ouvrir http://localhost:5173 sur le Mac : joueurs, profils, questions perso, réglages.
-   Tout est enregistré automatiquement dans `famille/famille.json` (hors dépôt).
-2. `npm run publier` : chiffre ce fichier dans `public/famille.enc` (AES-GCM), commit et push.
-   La clé est dans `famille/cle.txt` (hors dépôt, à ne pas perdre) ; le script affiche le lien `…/#cle=…`.
-3. Ouvrir ce lien **une fois** sur la tablette. Ensuite l'appli récupère la dernière version publiée à chaque ouverture.
+1. Double-cliquer sur **« Préparer la partie.command »** dans le Finder (ou `npm run dev`) : l'appli s'ouvre sur le Mac.
+   Joueurs, profils, questions perso, réglages : tout est enregistré automatiquement dans `famille/famille.json` (hors dépôt).
+2. Bouton **« Publier vers la tablette »** sur l'accueil (ou `npm run publier`) : chiffre le fichier dans `public/famille.enc`
+   (AES-GCM), commit et push. La clé est dans `famille/cle.txt` (hors dépôt, à ne pas perdre).
+3. La première fois, scanner le QR code affiché sous le bouton avec la tablette. Ensuite elle récupère seule la dernière version à chaque ouverture.
    Le jour J : « Lancer la partie » directement depuis l'accueil.
 
 - `src/game/logic.ts` : règles pures (chaîne, banque, stats, vote, face-à-face), testées dans `logic.test.ts`
