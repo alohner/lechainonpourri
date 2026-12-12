@@ -10,10 +10,12 @@ npm test                # tests de la logique du jeu
 npm run build           # build de prod dans dist/
 ```
 
-Pour l'installer en appli plein écran hors ligne, il faut une URL HTTPS : déployer `dist/` sur Netlify, Vercel ou GitHub Pages,
-l'ouvrir dans Chrome sur la tablette, puis menu ⋮ → « Installer l'application ».
+En ligne : **https://alohner.github.io/lechainonpourri/** (chaque push sur `main` redéploie via GitHub Actions).
+Sur la tablette : l'ouvrir dans Chrome, puis menu ⋮ → « Installer l'application ».
+
+Les questions ajoutées dans l'appli sont stockées sur l'appareil (pas dans le dépôt) : « Exporter en CSV » pour les sauvegarder ou les passer d'un appareil à l'autre.
 
 - `src/game/logic.ts` : règles pures (chaîne, banque, stats, vote, face-à-face), testées dans `logic.test.ts`
 - `src/game/store.ts` : store persisté (reprise après fermeture) et pile d'annulation (20 actions)
 - `src/data/` : questions exportées de la Sheet et phrases de l'animateur
-- Import de questions : CSV ou JSON avec les colonnes de la Sheet (Question, Réponse, Aussi accepté, Catégorie, Difficulté, ID)
+- Import de questions : CSV ou JSON avec les colonnes de la Sheet (Question, Réponse, Aussi accepté, Catégorie, Difficulté, ID) + « Pour » (prénoms séparés par des virgules) pour les questions perso
