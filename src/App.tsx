@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { startFamilySync, type SyncStatus } from './familySync';
 import { useStore } from './game/store';
 import { useWakeLock } from './hooks';
 import { HeadToHead, Winner } from './screens/Final';
@@ -12,9 +14,11 @@ export default function App() {
   const view = useStore((s) => s.view);
   const inGame = view === 'game' && game !== null;
   useWakeLock(game !== null && game.phase !== 'winner');
+  const [sync, setSync] = useState<SyncStatus>({ state: 'idle' });
+  useEffect(() => startFamilySync(setSync), []);
 
   if (view === 'questions') return <Questions />;
-  if (!inGame) return view === 'setup' ? <Setup /> : <Home />;
+  if (!inGame) return view === 'setup' ? <Setup /> : <Home sync={sync} />;
   switch (game.phase) {
     case 'roundIntro': return <RoundIntro game={game} />;
     case 'playing': return <Playing game={game} />;

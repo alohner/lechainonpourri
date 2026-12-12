@@ -13,7 +13,14 @@ npm run build           # build de prod dans dist/
 En ligne : **https://alohner.github.io/lechainonpourri/** (chaque push sur `main` redéploie via GitHub Actions).
 Sur la tablette : l'ouvrir dans Chrome, puis menu ⋮ → « Installer l'application ».
 
-Les questions ajoutées dans l'appli sont stockées sur l'appareil (pas dans le dépôt) : « Exporter en CSV » pour les sauvegarder ou les passer d'un appareil à l'autre.
+## Préparer la partie sur le Mac, jouer sur la tablette
+
+1. `npm run dev`, puis ouvrir http://localhost:5173 sur le Mac : joueurs, profils, questions perso, réglages.
+   Tout est enregistré automatiquement dans `famille/famille.json` (hors dépôt).
+2. `npm run publier` : chiffre ce fichier dans `public/famille.enc` (AES-GCM), commit et push.
+   La clé est dans `famille/cle.txt` (hors dépôt, à ne pas perdre) ; le script affiche le lien `…/#cle=…`.
+3. Ouvrir ce lien **une fois** sur la tablette. Ensuite l'appli récupère la dernière version publiée à chaque ouverture.
+   Le jour J : « Lancer la partie » directement depuis l'accueil.
 
 - `src/game/logic.ts` : règles pures (chaîne, banque, stats, vote, face-à-face), testées dans `logic.test.ts`
 - `src/game/store.ts` : store persisté (reprise après fermeture) et pile d'annulation (20 actions)

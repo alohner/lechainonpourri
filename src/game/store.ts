@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_QUESTIONS } from '../data/questions';
 import { EMOJIS } from '../data/phrases';
+import type { FamilyData } from '../family';
 import * as L from './logic';
 import type { Ctx, GameState, Player, Question, Settings } from './types';
 
@@ -21,6 +22,8 @@ type Store = {
   upsertQuestion: (q: Question) => void;
   deleteQuestion: (id: string) => void;
   updatePlayer: (id: string, patch: Partial<Player>) => void;
+  familyVersion: string | null; // version des données famille appliquée sur cet appareil
+  applyFamily: (data: FamilyData) => void;
   go: (v: View) => void;
   questionsFor: string | null; // prénom présélectionné à l'ouverture de l'écran Questions
   questionsBack: View; // écran où revenir en quittant les questions
@@ -59,6 +62,14 @@ export const useStore = create<Store>()(
           set({ questions: qs.some((x) => x.id === q.id) ? qs.map((x) => (x.id === q.id ? q : x)) : [q, ...qs] });
         },
         deleteQuestion: (id) => set({ questions: get().questions.filter((q) => q.id !== id) }),
+        familyVersion: null,
+        applyFamily: (data) =>
+          set({
+            roster: data.roster,
+            settings: { ...L.DEFAULT_SETTINGS, ...data.settings },
+            questions: data.questions.length ? data.questions : DEFAULT_QUESTIONS,
+            familyVersion: data.version,
+          }),
         updatePlayer: (id, patch) => set({ roster: get().roster.map((p) => (p.id === id ? { ...p, ...patch } : p)) }),
         go: (view) => set({ view }),
         questionsFor: null,
@@ -126,7 +137,7 @@ export const useStore = create<Store>()(
     {
       name: 'chainon-pourri',
       version: 1,
-      partialize: (s) => ({ settings: s.settings, questions: s.questions, roster: s.roster, game: s.game, history: s.history }),
+      partialize: (s) => ({ settings: s.settings, questions: s.questions, roster: s.roster, game: s.game, history: s.history, familyVersion: s.familyVersion }),
     },
   ),
 );

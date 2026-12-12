@@ -2,11 +2,45 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
+
+const FAMILY_FILE = 'famille/famille.json';
+
+/** En dev uniquement : l'appli lit et écrit famille/famille.json (joueurs, réglages, questions). */
+const familyFile = (): Plugin => ({
+  name: 'famille-json',
+  configureServer(server) {
+    server.middlewares.use('/__famille', (req, res) => {
+      if (req.method === 'GET') {
+        if (!existsSync(FAMILY_FILE)) {
+          res.statusCode = 404;
+          return res.end();
+        }
+        res.setHeader('Content-Type', 'application/json');
+        return res.end(readFileSync(FAMILY_FILE));
+      }
+      if (req.method === 'PUT') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          mkdirSync('famille', { recursive: true });
+          writeFileSync(FAMILY_FILE, JSON.stringify(JSON.parse(body), null, 2));
+          res.end('ok');
+        });
+        return;
+      }
+      res.statusCode = 405;
+      res.end();
+    });
+  },
+});
 
 export default defineConfig({
   base: './',
   plugins: [
     react(),
+    familyFile(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
