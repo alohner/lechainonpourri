@@ -6,6 +6,7 @@ import { HeadToHead, Winner } from './screens/Final';
 import { Home } from './screens/Home';
 import { Questions } from './screens/Questions';
 import { Playing, RoundEnd, RoundIntro } from './screens/Round';
+import { Seating } from './screens/Seating';
 import { Setup } from './screens/Setup';
 import { Elimination, Vote } from './screens/Vote';
 
@@ -18,6 +19,7 @@ export default function App() {
   useEffect(() => startFamilySync(setSync), []);
 
   if (view === 'questions') return <Questions />;
+  if (view === 'seating') return <Seating />;
   if (!inGame) return view === 'setup' ? <Setup /> : <Home sync={sync} />;
   switch (game.phase) {
     case 'roundIntro': return <RoundIntro game={game} />;

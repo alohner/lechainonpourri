@@ -26,7 +26,7 @@ function syncLine(s: SyncStatus): string | null {
 }
 
 export function Home({ sync }: { sync: SyncStatus }) {
-  const { game, questions, roster, go, quitGame, openQuestions, newGame } = useStore();
+  const { game, questions, roster, go, quitGame, openQuestions } = useStore();
   const categories = new Set(questions.map((q) => q.category)).size;
   const perso = questions.filter((q) => q.forPlayers?.length).length;
   const ready = roster.length >= MIN_PLAYERS;
@@ -70,7 +70,7 @@ export function Home({ sync }: { sync: SyncStatus }) {
           )}
           {ready ? (
             <>
-              <Btn variant={game ? 'soft' : 'primary'} className="h-16 text-xl md:h-20 md:text-2xl" onClick={fresh(newGame)}>
+              <Btn variant={game ? 'soft' : 'primary'} className="h-16 text-xl md:h-20 md:text-2xl" onClick={fresh(() => go('seating'))}>
                 {game ? 'Nouvelle partie' : 'Lancer la partie'} · {roster.length} joueurs
               </Btn>
               <Btn variant="soft" className="h-14 text-lg md:h-16 md:text-xl" onClick={fresh(() => go('setup'))}>

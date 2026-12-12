@@ -6,7 +6,7 @@ import type { FamilyData } from '../family';
 import * as L from './logic';
 import type { Ctx, GameState, Player, Question, Settings } from './types';
 
-export type View = 'home' | 'setup' | 'game' | 'questions';
+export type View = 'home' | 'setup' | 'game' | 'questions' | 'seating';
 type Snapshot = { game: GameState; remainingMs: number };
 
 type Store = {
@@ -33,7 +33,8 @@ type Store = {
   movePlayer: (id: string, delta: number) => void;
   cycleEmoji: (id: string) => void;
 
-  newGame: () => void;
+  /** `seated` : joueurs présents, dans l'ordre où ils sont assis (le 1er commence). */
+  newGame: (seated?: Player[]) => void;
   quitGame: () => void;
   /** Applique une transition de la logique, en gardant l'état précédent pour Annuler. */
   act: (fn: (g: GameState, ctx: Ctx) => GameState, opts?: { undoable?: boolean }) => void;
@@ -97,10 +98,13 @@ export const useStore = create<Store>()(
             roster: get().roster.map((p) => (p.id === id ? { ...p, emoji: EMOJIS[(EMOJIS.indexOf(p.emoji) + 1) % EMOJIS.length] } : p)),
           }),
 
-        newGame: () => {
+        newGame: (seated) => {
           const { roster } = get();
-          if (roster.length < L.MIN_PLAYERS) return;
-          set({ game: L.startGame(roster, ctx()), history: [], view: 'game' });
+          const players = seated ?? roster;
+          if (players.length < L.MIN_PLAYERS) return;
+          // on garde ce placement pour la prochaine fois ; les absents restent dans la liste, à la fin
+          const absent = roster.filter((p) => !players.some((s) => s.id === p.id));
+          set({ game: L.startGame(players, ctx()), history: [], view: 'game', roster: [...players, ...absent] });
         },
         quitGame: () => set({ game: null, history: [], view: 'home' }),
 

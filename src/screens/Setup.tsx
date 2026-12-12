@@ -23,7 +23,7 @@ function Stepper({ label, value, onChange, step, min, max, format }: { label: st
 }
 
 export function Setup() {
-  const { roster, settings, questions, addPlayer, removePlayer, movePlayer, cycleEmoji, setSettings, newGame, go, updatePlayer, openQuestions } = useStore();
+  const { roster, settings, questions, addPlayer, removePlayer, movePlayer, cycleEmoji, setSettings, go, updatePlayer, openQuestions } = useStore();
   const [openId, setOpenId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [chainText, setChainText] = useState(settings.chain.join(', '));
@@ -224,7 +224,7 @@ export function Setup() {
         </div>
       </div>
 
-      <Btn className="h-16 shrink-0 text-xl md:h-20 md:text-2xl" disabled={roster.length < MIN_PLAYERS} onClick={newGame}>
+      <Btn className="h-16 shrink-0 text-xl md:h-20 md:text-2xl" disabled={roster.length < MIN_PLAYERS} onClick={() => go('seating')}>
         Lancer la partie
       </Btn>
     </Screen>
