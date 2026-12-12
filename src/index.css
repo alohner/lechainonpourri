@@ -1,0 +1,81 @@
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/600.css';
+@import '@fontsource/space-grotesk/700.css';
+
+/* Tablette en paysage (Pixel Tablet : 1280 × 800) : mise en page à deux colonnes */
+@custom-variant wide (@media (orientation: landscape) and (min-width: 900px));
+
+@theme {
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', Inter, sans-serif;
+  --color-bg: #0f1420;
+  --color-surface: #1a2130;
+  --color-line: #2a3347;
+  --color-line-strong: #3a4560;
+  --color-ink: #f3f1ec;
+  --color-muted: #a3aabb;
+  --color-dim: #7d8598;
+  --color-accent: #e8833a;
+  --color-accent-soft: #2a2016;
+  --color-accent-line: #5c3a1e;
+  --color-accent-ink: #e8b48a;
+  --color-ok: #3fb97a;
+  --color-ok-ink: #08140e;
+  --color-ko: #c23a3a;
+  --color-ko-soft: #2a1618;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+@media (min-width: 768px) {
+  .eyebrow {
+    font-size: 0.875rem;
+  }
+}
