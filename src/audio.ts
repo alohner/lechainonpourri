@@ -1,19 +1,33 @@
 // Sons du jeu, synthétisés avec la Web Audio API : rien à télécharger, marche hors ligne.
-// Musique originale (ré mineur), pas une reprise de l'émission.
+// Musique originale, couleur Noël : célesta, clochettes, grelots, pizzicati, nappes douces.
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let musicBus: GainNode | null = null;
+let reverb: ConvolverNode | null = null;
 let muted = false;
+const LEVEL = 1;
 
 function ac(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.9;
+    master.gain.value = muted ? 0 : LEVEL;
     master.connect(ctx.destination);
     musicBus = ctx.createGain();
     musicBus.connect(master);
+    // petite réverbération de salle, pour arrondir les attaques
+    reverb = ctx.createConvolver();
+    const len = ctx.sampleRate * 2.2;
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+    }
+    reverb.buffer = ir;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.35;
+    reverb.connect(wet).connect(master);
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
@@ -21,14 +35,24 @@ function ac(): AudioContext {
 
 export function setMuted(m: boolean) {
   muted = m;
-  if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05);
+  if (master && ctx) master.gain.setTargetAtTime(m ? 0 : LEVEL, ctx.currentTime, 0.05);
 }
 
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-type Voice = { type?: OscillatorType; freq: number; t: number; dur: number; gain: number; attack?: number; release?: number; cutoff?: number; detune?: number; out?: AudioNode };
+/** Envoie un nœud vers la sortie (ou un bus) et un peu vers la réverbération. */
+function route(node: AudioNode, out?: AudioNode, wet = 0.5) {
+  node.connect(out ?? master!);
+  if (wet > 0) {
+    const send = ctx!.createGain();
+    send.gain.value = wet;
+    node.connect(send).connect(reverb!);
+  }
+}
 
-function tone({ type = 'sine', freq, t, dur, gain, attack = 0.01, release = 0.15, cutoff, detune = 0, out }: Voice) {
+type Voice = { type?: OscillatorType; freq: number; t: number; dur: number; gain: number; attack?: number; release?: number; cutoff?: number; detune?: number; out?: AudioNode; wet?: number };
+
+function tone({ type = 'sine', freq, t, dur, gain, attack = 0.01, release = 0.15, cutoff, detune = 0, out, wet = 0.3 }: Voice) {
   const c = ac();
   const osc = c.createOscillator();
   osc.type = type;
@@ -43,20 +67,57 @@ function tone({ type = 'sine', freq, t, dur, gain, attack = 0.01, release = 0.15
   if (cutoff) {
     const f = c.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.setValueAtTime(cutoff * 0.4, t);
-    f.frequency.linearRampToValueAtTime(cutoff, t + attack + 0.05);
-    f.Q.value = 2;
+    f.frequency.value = cutoff;
     osc.connect(f);
     node = f;
   }
   node.connect(g);
-  g.connect(out ?? master!);
+  route(g, out, wet);
   osc.start(t);
   osc.stop(t + dur + 0.05);
 }
 
+/** Célesta / glockenspiel : petite synthèse FM, attaque nette, extinction douce. */
+function bell(note: number, t: number, gain: number, dur = 1.6, out?: AudioNode) {
+  const c = ac();
+  const f = midi(note);
+  const car = c.createOscillator();
+  car.frequency.value = f;
+  const mod = c.createOscillator();
+  mod.frequency.value = f * 3.5;
+  const modGain = c.createGain();
+  modGain.gain.setValueAtTime(f * 1.2, t);
+  modGain.gain.exponentialRampToValueAtTime(f * 0.05, t + dur * 0.6);
+  mod.connect(modGain).connect(car.frequency);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  car.connect(g);
+  route(g, out, 0.7);
+  car.start(t);
+  mod.start(t);
+  car.stop(t + dur + 0.05);
+  mod.stop(t + dur + 0.05);
+  // une octave en dessous, très douce, pour le corps
+  tone({ freq: f / 2, t, dur: dur * 0.7, gain: gain * 0.3, attack: 0.005, release: dur * 0.6, out, wet: 0.4 });
+}
+
+/** Pizzicato de cordes : triangle filtré, très court. */
+function pizz(note: number, t: number, gain: number, out?: AudioNode) {
+  tone({ type: 'triangle', freq: midi(note), t, dur: 0.35, gain, attack: 0.005, release: 0.3, cutoff: 1400, out, wet: 0.4 });
+}
+
+/** Nappe de cordes douce : sinus et triangles désaccordés, attaque lente. */
+function pad(notes: number[], t: number, dur: number, gain: number, out?: AudioNode) {
+  for (const n of notes) {
+    tone({ type: 'triangle', freq: midi(n), t, dur, gain, attack: dur * 0.3, release: dur * 0.4, cutoff: 1800, detune: -6, out, wet: 0.6 });
+    tone({ type: 'sine', freq: midi(n), t, dur, gain, attack: dur * 0.3, release: dur * 0.4, detune: 6, out, wet: 0.6 });
+  }
+}
+
 let noiseBuf: AudioBuffer | null = null;
-function noise(t: number, dur: number, gain: number, freq: number, type: BiquadFilterType = 'highpass', out?: AudioNode) {
+function noise(t: number, dur: number, gain: number, freq: number, type: BiquadFilterType = 'highpass', out?: AudioNode, q = 1) {
   const c = ac();
   if (!noiseBuf) {
     noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
@@ -68,90 +129,84 @@ function noise(t: number, dur: number, gain: number, freq: number, type: BiquadF
   const f = c.createBiquadFilter();
   f.type = type;
   f.frequency.value = freq;
+  f.Q.value = q;
   const g = c.createGain();
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(g).connect(out ?? master!);
-  src.start(t);
+  src.connect(f).connect(g);
+  route(g, out, 0.2);
+  src.start(t, Math.random() * 0.5);
   src.stop(t + dur + 0.05);
 }
 
-/** Cuivres synthétiques : deux dents de scie désaccordées, filtre qui s'ouvre. */
-function brass(notes: number[], t: number, dur: number, gain: number) {
-  for (const n of notes) {
-    tone({ type: 'sawtooth', freq: midi(n), t, dur, gain, attack: 0.04, release: 0.25, cutoff: 2600, detune: -7 });
-    tone({ type: 'sawtooth', freq: midi(n), t, dur, gain, attack: 0.04, release: 0.25, cutoff: 2600, detune: 7 });
+/** Grelots de traîneau : quelques petites cloches très aiguës et un souffle métallique. */
+function sleigh(t: number, gain: number, out?: AudioNode) {
+  noise(t, 0.12, gain, 8000, 'bandpass', out, 3);
+  for (let i = 0; i < 3; i++) {
+    const f = 5200 + Math.random() * 3000;
+    tone({ freq: f, t: t + i * 0.012, dur: 0.12, gain: gain * 0.35, attack: 0.002, release: 0.1, out, wet: 0.2 });
   }
-}
-
-function timpani(t: number, note: number, gain = 0.6) {
-  const c = ac();
-  const osc = c.createOscillator();
-  osc.frequency.setValueAtTime(midi(note) * 1.5, t);
-  osc.frequency.exponentialRampToValueAtTime(midi(note), t + 0.08);
-  const g = c.createGain();
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
-  osc.connect(g).connect(master!);
-  osc.start(t);
-  osc.stop(t + 1.3);
-  noise(t, 0.12, gain * 0.3, 400, 'lowpass');
 }
 
 // ───────── Générique ─────────
 
 let themeStop: number | null = null;
 
-/** Générique d'environ 9 s ; `victory` finit en majeur. */
+/** Générique d'environ 9 s ; `victory` finit sur un accord plus lumineux. */
 export function playTheme(victory = false) {
   const c = ac();
   stopTheme();
-  const t0 = c.currentTime + 0.05;
-  const beat = 0.42;
-  // roulement de timbales qui monte
-  for (let i = 0; i < 12; i++) timpani(t0 + i * 0.07, 38, 0.08 + i * 0.03);
-  const start = t0 + 0.9;
-  // i – VI – VII – V, accords tenus + arpège en haut
+  const t0 = c.currentTime + 0.08;
+  const beat = 0.5;
+  // petite cascade de clochettes en ouverture
+  [96, 93, 89, 86, 84, 81].forEach((n, i) => bell(n, t0 + i * 0.07, 0.07, 1.2));
+  const start = t0 + 0.8;
+  // Fa – Rém – Si♭ – Do, mélodie de célesta (originale), pizzicati et grelots
   const chords = [
-    [50, 53, 57], // Dm
-    [46, 50, 53], // Bb
-    [48, 52, 55], // C
-    [45, 49, 52], // A
+    [53, 57, 60],
+    [50, 53, 57],
+    [46, 50, 53],
+    [48, 52, 55],
   ];
-  const arps = [
-    [74, 77, 81, 77],
-    [70, 74, 77, 74],
-    [72, 76, 79, 76],
-    [69, 73, 76, 79],
+  const melody = [
+    [81, 79, 77, 72],
+    [74, 77, 81, 79],
+    [77, 74, 70, 74],
+    [76, 79, 84, 79],
   ];
   chords.forEach((ch, i) => {
     const t = start + i * beat * 4;
-    brass(ch, t, beat * 4, 0.05);
-    timpani(t, ch[0] - 12, 0.5);
-    tone({ type: 'sawtooth', freq: midi(ch[0] - 24), t, dur: beat * 4, gain: 0.12, cutoff: 500 });
-    arps[i].forEach((n, k) => tone({ type: 'square', freq: midi(n), t: t + k * beat, dur: beat * 0.9, gain: 0.05, cutoff: 3500 }));
+    pad(ch.map((n) => n + 12), t, beat * 4.2, 0.025);
+    for (let k = 0; k < 4; k++) {
+      pizz(ch[0] - 12 + (k % 2 ? 7 : 0), t + k * beat, 0.16);
+      sleigh(t + k * beat + beat / 2, 0.06);
+      bell(melody[i][k], t + k * beat, 0.11, 1.4);
+    }
   });
   const end = start + 16 * beat;
-  const last = victory ? [50, 54, 57, 62, 66] : [50, 53, 57, 62, 65];
-  brass(last, end, 2.6, 0.06);
-  timpani(end, 38, 0.8);
-  tone({ type: 'sawtooth', freq: midi(26), t: end, dur: 2.6, gain: 0.15, cutoff: 500 });
-  noise(end, 1.8, 0.15, 6000); // cymbale
-  themeStop = end + 2.6;
+  const last = victory ? [65, 69, 72, 76, 79] : [65, 69, 72, 77];
+  pad(last, end, 3, 0.03);
+  last.forEach((n, i) => bell(n + 12, end + i * 0.06, 0.09, 2.5));
+  pizz(41, end, 0.2);
+  for (let i = 0; i < 6; i++) sleigh(end + i * 0.11, 0.05 - i * 0.007);
+  themeStop = end + 3;
 }
 
 export function stopTheme() {
   if (!ctx || themeStop === null || ctx.currentTime > themeStop) return;
-  // couper net : on recrée la sortie générale
-  const g = master!;
-  g.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
-  const old = g;
+  // couper : on remplace la sortie générale (la réverbération et la musique suivent)
+  const old = master!;
+  old.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.9;
+  master.gain.value = muted ? 0 : LEVEL;
   master.connect(ctx.destination);
   musicBus!.disconnect();
   musicBus!.connect(master);
-  setTimeout(() => old.disconnect(), 400);
+  reverb!.disconnect();
+  const wet = ctx.createGain();
+  wet.gain.value = 0.35;
+  reverb!.connect(wet).connect(master);
+  setTimeout(() => old.disconnect(), 600);
   themeStop = null;
 }
 
@@ -160,26 +215,33 @@ export function stopTheme() {
 export type Ambience = 'round' | 'vote';
 let loop: { kind: Ambience; timer: number; next: number; step: number; out: GainNode } | null = null;
 
-const ROUND_BASS = [38, 38, 50, 38, 41, 38, 50, 38, 36, 36, 48, 36, 37, 37, 49, 37]; // ré … do … do# : tension
-const VOTE_PAD = [[50, 53, 57], [46, 50, 53], [48, 51, 55], [45, 49, 52]];
+// manche : Rém – Si♭ – Do – La, un peu de suspense mais en douceur
+const ROUND_CHORDS = [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 49, 52]];
+const ROUND_TWINKLE = [81, 77, 74, 77, 82, 77, 74, 77, 79, 76, 72, 76, 81, 76, 73, 76];
+// vote : Fa – Lam – Si♭ – Do, boîte à musique
+const VOTE_CHORDS = [[53, 57, 60], [57, 60, 64], [58, 62, 65], [60, 64, 67]];
 
 function scheduleStep(l: NonNullable<typeof loop>, t: number) {
+  const out = l.out;
   if (l.kind === 'round') {
-    const n = ROUND_BASS[l.step % 16];
-    tone({ type: 'sawtooth', freq: midi(n), t, dur: 0.2, gain: 0.16, cutoff: 700, out: l.out });
-    if (l.step % 2 === 1) noise(t, 0.04, 0.05, 7000, 'highpass', l.out);
-    if (l.step % 4 === 0) {
-      tone({ type: 'sine', freq: 55, t, dur: 0.25, gain: 0.35, out: l.out }); // pulsation grave
-    }
-    if (l.step % 16 === 0) tone({ type: 'triangle', freq: midi(74 + (l.step % 32 === 0 ? 0 : 1)), t, dur: 1.6, gain: 0.03, attack: 0.4, out: l.out });
+    const bar = Math.floor(l.step / 8) % 4;
+    const ch = ROUND_CHORDS[bar];
+    const s = l.step % 8;
+    if (s === 0) pad(ch.map((n) => n + 12), t, 2.1, 0.012, out);
+    if (s % 2 === 0) pizz(s % 4 === 0 ? ch[0] - 12 : ch[0] - 5, t, 0.13, out);
+    if (s % 2 === 1) sleigh(t, 0.035, out);
+    if (l.step % 2 === 0) bell(ROUND_TWINKLE[(l.step / 2) % 16], t, 0.025, 0.9, out);
   } else {
-    if (l.step % 16 === 0) {
-      const ch = VOTE_PAD[(l.step / 16) % VOTE_PAD.length];
-      for (const n of ch) tone({ type: 'triangle', freq: midi(n - 12), t, dur: 4.2, gain: 0.05, attack: 1.2, release: 1.2, out: l.out });
-      tone({ type: 'sine', freq: midi(ch[0] - 24), t, dur: 4.2, gain: 0.12, attack: 1, release: 1, out: l.out });
+    const bar = Math.floor(l.step / 12) % 4;
+    const ch = VOTE_CHORDS[bar];
+    const s = l.step % 12;
+    if (s === 0) {
+      pad(ch, t, 3.4, 0.018, out);
+      pizz(ch[0] - 12, t, 0.12, out);
     }
-    if (l.step % 8 === 0) tone({ type: 'sine', freq: 49, t, dur: 0.5, gain: 0.25, out: l.out }); // battement de cœur
-    if (l.step % 8 === 2) tone({ type: 'sine', freq: 46, t, dur: 0.4, gain: 0.18, out: l.out });
+    // arpège de boîte à musique, en 3 temps
+    const arp = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24];
+    if (s % 3 === 0) bell(arp[(s / 3) % 4], t, 0.035, 1.6, out);
   }
 }
 
@@ -189,12 +251,12 @@ export function startAmbience(kind: Ambience) {
   const c = ac();
   const out = c.createGain();
   out.gain.setValueAtTime(0, c.currentTime);
-  out.gain.linearRampToValueAtTime(1, c.currentTime + 1);
+  out.gain.linearRampToValueAtTime(1, c.currentTime + 1.5);
   out.connect(musicBus!);
-  const stepDur = kind === 'round' ? 60 / 120 / 2 : 60 / 60 / 4; // croches à 120 BPM, ou doubles à 60
+  const stepDur = kind === 'round' ? 60 / 116 / 2 : 60 / 84 / 3; // croches à 116, ou valse lente à 84
   const l = { kind, timer: 0, next: c.currentTime + 0.1, step: 0, out };
   l.timer = window.setInterval(() => {
-    while (l.next < c.currentTime + 0.2) {
+    while (l.next < c.currentTime + 0.25) {
       scheduleStep(l, l.next);
       l.next += stepDur;
       l.step++;
@@ -205,63 +267,65 @@ export function startAmbience(kind: Ambience) {
 
 /** Baisse la musique (pour laisser la place au tic-tac). */
 export function duckAmbience(on: boolean) {
-  if (loop && ctx) loop.out.gain.setTargetAtTime(on ? 0.35 : 1, ctx.currentTime, 0.3);
+  if (loop && ctx) loop.out.gain.setTargetAtTime(on ? 0.4 : 1, ctx.currentTime, 0.3);
 }
 
 export function stopAmbience() {
   if (!loop || !ctx) return;
   clearInterval(loop.timer);
   const out = loop.out;
-  out.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
-  setTimeout(() => out.disconnect(), 1500);
+  out.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+  setTimeout(() => out.disconnect(), 2000);
   loop = null;
 }
 
 // ───────── Bruitages ─────────
 
-/** Tic-tac : bloc de bois aigu / grave en alternance. */
+/** Tic-tac : horloge douce, deux petites notes de boîte à musique en alternance. */
 export function tick(high: boolean) {
   const c = ac();
   const t = c.currentTime + 0.01;
-  tone({ type: 'sine', freq: high ? 1800 : 1250, t, dur: 0.06, gain: 0.5, attack: 0.002, release: 0.05 });
-  noise(t, 0.03, 0.15, high ? 3000 : 2000, 'bandpass');
+  bell(high ? 88 : 83, t, 0.08, 0.35);
+  noise(t, 0.02, 0.05, high ? 3500 : 2500, 'bandpass', undefined, 4);
 }
 
-/** Fin du chrono : buzzer descendant. */
+/** Fin du chrono : clochettes qui descendent, puis un accord posé. */
 export function timeUp() {
   const c = ac();
   const t = c.currentTime + 0.02;
   stopAmbience();
-  for (const [i, n] of [62, 58, 53, 46].entries()) tone({ type: 'square', freq: midi(n), t: t + i * 0.16, dur: i === 3 ? 0.9 : 0.18, gain: 0.08, cutoff: 1800 });
-  timpani(t + 0.48, 34, 0.6);
+  [96, 93, 89, 86, 84, 81, 77, 74].forEach((n, i) => bell(n, t + i * 0.06, 0.08, 1.2));
+  pad([53, 57, 60, 65], t + 0.5, 2.2, 0.03);
+  pizz(41, t + 0.5, 0.2);
 }
 
-/** Gong d'élimination : partiels inharmoniques, longue résonance. */
+/** Élimination : une cloche d'église grave, avec sa longue résonance. */
 export function gong() {
   const c = ac();
   const t = c.currentTime + 0.02;
-  const base = 82;
-  const partials = [1, 1.47, 2.09, 2.56, 3.18, 4.07, 5.43];
-  partials.forEach((p, i) => {
+  const base = 110; // la grave
+  // partiels typiques d'une cloche (bourdon, tierce mineure, quinte, octave…)
+  const partials: [number, number][] = [[0.5, 0.13], [1, 0.15], [1.2, 0.08], [1.5, 0.06], [2, 0.07], [2.5, 0.04], [3, 0.03], [4.2, 0.02]];
+  for (const [p, a] of partials) {
     const osc = c.createOscillator();
-    osc.frequency.setValueAtTime(base * p * 1.02, t);
-    osc.frequency.exponentialRampToValueAtTime(base * p, t + 0.4);
+    osc.frequency.value = base * p;
     const g = c.createGain();
-    const peak = 0.28 / (i + 1);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(peak, t + 0.01 + i * 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 6 - i * 0.6);
-    osc.connect(g).connect(master!);
+    g.gain.linearRampToValueAtTime(a, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 5.5 / Math.sqrt(p + 0.5));
+    osc.connect(g);
+    route(g, undefined, 0.8);
     osc.start(t);
-    osc.stop(t + 6.2);
-  });
-  noise(t, 0.5, 0.25, 900, 'lowpass');
+    osc.stop(t + 6);
+  }
+  noise(t, 0.06, 0.12, 1500, 'bandpass', undefined, 2);
 }
 
-/** Petit carillon quand on banque. */
+/** Carillon quand on banque : plus la somme est grosse, plus il y a de clochettes. */
 export function bankChime(amount: number) {
   const c = ac();
   const t = c.currentTime + 0.01;
-  const top = amount >= 50 ? 3 : amount >= 10 ? 2 : 1;
-  [81, 86, 93].slice(0, top + 1).forEach((n, i) => tone({ type: 'triangle', freq: midi(n), t: t + i * 0.07, dur: 0.5, gain: 0.12 }));
+  const notes = [84, 88, 91, 96].slice(0, amount >= 50 ? 4 : amount >= 10 ? 3 : 2);
+  notes.forEach((n, i) => bell(n, t + i * 0.08, 0.1, 1.4));
+  sleigh(t + notes.length * 0.08, 0.05);
 }
