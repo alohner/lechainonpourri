@@ -30,7 +30,7 @@ const familyFile = (): Plugin => ({
         res.setHeader('Content-Type', 'application/json');
         return res.end(readFileSync(FAMILY_FILE));
       }
-      if (req.method === 'PUT') {
+      if (req.method === 'PUT' || req.method === 'POST') {
         let body = '';
         req.on('data', (c) => (body += c));
         req.on('end', () => {
