@@ -288,3 +288,38 @@ describe('thèmes de la manche', () => {
     expect(left).toBe(DEFAULT_QUESTIONS.filter((q) => q.category === 'Musique').length - 1);
   });
 });
+
+describe('difficultés choisies avant une manche', () => {
+  const diff = (g: GameState) => DEFAULT_QUESTIONS.find((q) => q.id === g.currentQuestionId)!.difficulty;
+  const c = (): Ctx => ({ ...ctx(), rng: Math.random });
+
+  it('sans 3 étoiles : aucune ne sort, même thème épuisé, et le choix tient aux manches suivantes et au face-à-face', () => {
+    let g = L.setDifficulties(L.startGame(mkPlayers(3), c()), [1, 2]);
+    g = L.startRound(L.setRoundCategories(g, ['Musique']), c());
+    for (let i = 0; i < 60; i++) {
+      expect(diff(g)).toBeLessThan(3);
+      g = L.answer(g, false, c());
+    }
+    g = L.goToVote(L.endRound(g, 1));
+    for (let i = 0; i < 3; i++) g = L.addVote(g, 'p2');
+    g = L.eliminationNext(L.reveal(g, [], () => 0), () => 0);
+    g = L.startRound(g, c());
+    expect(diff(g)).toBeLessThan(3);
+    g = L.chooseH2HStarter(L.goToVote(L.endRound(g, 1)), 'p0', c());
+    for (let i = 0; i < 6; i++) {
+      expect(diff(g)).toBeLessThan(3);
+      g = L.h2hAnswer(g, true, c());
+    }
+  });
+
+  it('se combine avec le profil du joueur, et garde au moins une difficulté', () => {
+    const start = (own: (1 | 2 | 3)[], d: (1 | 2 | 3)[]) =>
+      L.startRound(L.setDifficulties(L.startGame(mkPlayers(3).map((p) => ({ ...p, difficulties: own })), c()), d), c());
+    for (let i = 0; i < 20; i++) {
+      expect(diff(start([2, 3], [1, 2]))).toBe(2);
+      expect(diff(start([3], [1]))).toBe(1);
+    }
+    const g = L.startGame(mkPlayers(3), c());
+    expect(L.setDifficulties(g, [])).toBe(g);
+  });
+});

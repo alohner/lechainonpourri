@@ -3,7 +3,7 @@ import * as A from '../audio';
 import { lines } from '../data/phrases';
 import * as L from '../game/logic';
 import { useStore } from '../game/store';
-import type { GameState } from '../game/types';
+import type { Difficulty, GameState } from '../game/types';
 import { formatTime, useNow, vibrate } from '../hooks';
 import { Avatar, Btn, cx, IconBtn, MenuIcon, QuestionCard, ReadAloud, Screen, SoundToggle, Stat, UndoButton } from '../ui';
 
@@ -43,6 +43,9 @@ export function RoundIntro({ game }: { game: GameState }) {
   const chosen = r.categories ?? [];
   const themes = L.themeCounts(game, questions, settings);
   const chosenLeft = themes.filter((t) => chosen.includes(t.category)).reduce((s, t) => s + t.left, 0);
+  const diffs = L.gameDifficulties(game, settings);
+  const toggleDiff = (d: Difficulty) =>
+    act((g) => L.setDifficulties(g, diffs.includes(d) ? diffs.filter((x) => x !== d) : [...diffs, d].sort()), { undoable: false });
   const setThemes = (c: string[]) => act((g) => L.setRoundCategories(g, c), { undoable: false });
   const starter = L.playerById(game, r.starterId)!;
   const alive = L.alivePlayers(game);
@@ -116,6 +119,24 @@ export function RoundIntro({ game }: { game: GameState }) {
                   ? 'Touche un ou plusieurs thèmes pour limiter les questions de cette manche.'
                   : `${chosenLeft} question${chosenLeft > 1 ? 's' : ''} en réserve. S’il n’y en a plus, l’appli complète avec les autres thèmes.`}
               </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="eyebrow mr-2">Difficulté</span>
+                {([1, 2, 3] as Difficulty[]).map((d) => {
+                  const on = diffs.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      aria-label={`${d} étoile${d > 1 ? 's' : ''}`}
+                      aria-pressed={on}
+                      disabled={on && diffs.length === 1}
+                      className={cx('h-12 min-w-20 rounded-full border px-4 text-lg', on ? 'border-accent bg-accent-soft text-accent' : 'border-line text-dim line-through')}
+                      onClick={() => toggleDiff(d)}
+                    >
+                      {'★'.repeat(d)}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
           <div className="max-w-4xl">

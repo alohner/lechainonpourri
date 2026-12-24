@@ -1,5 +1,5 @@
 import { ELIMINATION_PHRASES } from '../data/phrases';
-import type { Ctx, GameState, Player, Question, Round, RoundPlan, Settings } from './types';
+import type { Ctx, Difficulty, GameState, Player, Question, Round, RoundPlan, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   chain: [1, 2, 5, 10, 20, 30, 50, 75, 100],
@@ -113,6 +113,9 @@ const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === 
 export const isFor = (q: Question, name: string) => (q.forPlayers ?? []).some((n) => sameName(n, name));
 const isPersonal = (q: Question) => (q.forPlayers ?? []).length > 0;
 
+/** Difficultés en jeu : choix fait avant une manche, sinon réglages généraux. */
+export const gameDifficulties = (g: GameState, s: Settings): Difficulty[] => g.difficulties ?? s.difficulties;
+
 /** Joueur qui va entendre la prochaine question. */
 function targetPlayer(g: GameState): Player | undefined {
   if (g.phase === 'headToHead' && g.h2h?.order.length === 2) return playerById(g, h2hTurn(g).playerId);
@@ -130,7 +133,10 @@ function targetPlayer(g: GameState): Player | undefined {
 export function drawQuestion(g: GameState, ctx: Ctx): GameState {
   const used = new Set(g.usedQuestionIds);
   const player = targetPlayer(g);
-  const difficulties = player?.difficulties?.length ? player.difficulties : ctx.settings.difficulties;
+  const allowed = gameDifficulties(g, ctx.settings);
+  // profil du joueur, sans les difficultés écartées pour la partie ; s'il n'en reste aucune, le choix de l'animateur prime
+  const own = player?.difficulties?.filter((d) => !g.difficulties || allowed.includes(d)) ?? [];
+  const difficulties = own.length ? own : allowed;
   const excluded = [...ctx.settings.excludedCategories, ...(player?.excludedCategories ?? [])];
   const general = ctx.questions.filter((q) => !isPersonal(q));
   const mine = player ? ctx.questions.filter((q) => isFor(q, player.name)) : [];
@@ -165,10 +171,11 @@ export function drawQuestion(g: GameState, ctx: Ctx): GameState {
 export function themeCounts(g: GameState, questions: Question[], settings: Settings): { category: string; left: number }[] {
   const used = new Set(g.usedQuestionIds);
   const alive = alivePlayers(g);
+  const difficulties = gameDifficulties(g, settings);
   const counts = new Map<string, number>();
   for (const q of questions) {
     if (settings.excludedCategories.includes(q.category)) continue;
-    if (isPersonal(q) ? !alive.some((p) => isFor(q, p.name)) : !settings.difficulties.includes(q.difficulty)) continue;
+    if (isPersonal(q) ? !alive.some((p) => isFor(q, p.name)) : !difficulties.includes(q.difficulty)) continue;
     counts.set(q.category, (counts.get(q.category) ?? 0) + (used.has(q.id) ? 0 : 1));
   }
   return [...counts].map(([category, left]) => ({ category, left })).sort((a, b) => a.category.localeCompare(b.category, 'fr'));
@@ -229,6 +236,11 @@ export function startGame(players: Player[], ctx: Ctx): GameState {
 /** Avant le chrono : thèmes de la manche. Liste vide = tous les thèmes. */
 export function setRoundCategories(g: GameState, categories: string[]): GameState {
   return g.phase === 'roundIntro' ? withRound(g, { categories }) : g;
+}
+
+/** Avant le chrono : difficultés en jeu à partir de cette manche (au moins une). */
+export function setDifficulties(g: GameState, difficulties: Difficulty[]): GameState {
+  return g.phase === 'roundIntro' && difficulties.length > 0 ? { ...g, difficulties } : g;
 }
 
 export function startRound(g: GameState, ctx: Ctx): GameState {

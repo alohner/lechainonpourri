@@ -87,6 +87,7 @@ export type GameState = {
   currentPlayerId: string;
   currentQuestionId?: string;
   timer: Timer;
+  difficulties?: Difficulty[]; // choisies avant une manche, valables jusqu'au prochain changement ; absent = réglages
   usedQuestionIds: string[];
   usedPhraseIdx: number[];
   totalPot: number;
