@@ -123,7 +123,7 @@ export function HeadToHead({ game }: { game: GameState }) {
             <span className="size-2.5 rounded-full bg-accent" />
             {sudden ? 'Mort subite' : `Question ${qNum}`} pour <strong className="text-ink">{turnPlayer.name}</strong>
           </div>
-          <QuestionCard q={q} label="Réponse" />
+          <QuestionCard q={q} to={turnPlayer.name} label="Réponse" />
           <div className="wide:hidden">{buttons}</div>
         </div>
         <div className="hidden min-h-0 flex-col justify-between gap-4 wide:flex">

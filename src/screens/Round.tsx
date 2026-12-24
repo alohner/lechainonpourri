@@ -285,7 +285,7 @@ export function Playing({ game }: { game: GameState }) {
               </div>
             </div>
           </div>
-          <QuestionCard q={q} />
+          <QuestionCard q={q} to={player.name} />
           <div className="wide:hidden">{controls}</div>
         </div>
 

@@ -90,7 +90,8 @@ export function Avatar({ player, size = 'md', tone = 'neutral' }: { player: Play
   );
 }
 
-export function QuestionCard({ q, label = 'Réponse (toi seul la vois)', className }: { q?: Question; label?: string; className?: string }) {
+/** `to` : prénom affiché en tête de question, pour que l'animateur pense à le dire. */
+export function QuestionCard({ q, to, label = 'Réponse (toi seul la vois)', className }: { q?: Question; to?: string; label?: string; className?: string }) {
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col gap-4 rounded-2xl border border-line bg-surface p-5 md:gap-5 md:p-7', className)}>
       {q ? (
@@ -99,7 +100,10 @@ export function QuestionCard({ q, label = 'Réponse (toi seul la vois)', classNa
             {q.category} · {'★'.repeat(q.difficulty)}
             {q.forPlayers?.length ? <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-accent normal-case">Perso</span> : null}
           </span>
-          <p className="m-0 text-2xl leading-snug font-medium md:text-[2rem] wide:text-[2.1rem]">{q.question}</p>
+          <p className="m-0 text-2xl leading-snug font-medium md:text-[2rem] wide:text-[2.1rem]">
+            {to && <strong className="text-accent">{to}, </strong>}
+            {q.question}
+          </p>
           <div className="mt-auto flex flex-col gap-1 rounded-xl border border-accent-line bg-accent-soft px-4 py-3 md:px-5 md:py-4">
             <span className="text-xs text-accent-ink md:text-sm">{label}</span>
             <span className="text-2xl font-bold md:text-3xl">{q.answer}</span>
