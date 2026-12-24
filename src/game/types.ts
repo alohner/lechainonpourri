@@ -37,6 +37,7 @@ export type Round = {
   multiplier: 1 | 3;
   eliminate: number;
   starterId: string;
+  categories?: string[]; // thèmes choisis par l'animateur ; vide ou absent = tous
   answers: Answer[];
   banks: Bank[];
   voteLog: string[]; // une entrée par voix, dans l'ordre

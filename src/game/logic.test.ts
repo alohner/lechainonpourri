@@ -60,6 +60,17 @@ describe('la manche', () => {
     expect(g.totalPot).toBe(100);
   });
 
+  it('un palier à 0 lance la chaîne mais ne se banque pas', () => {
+    const c = { ...ctx(), settings: { ...L.DEFAULT_SETTINGS, chain: [0, 1, 2, 3, 4, 5] } };
+    let g = L.startRound(L.startGame(mkPlayers(12), c), c);
+    g = L.answer(g, true, c);
+    expect(L.bank(g, c)).toBe(g);
+    g = L.bank(L.answer(g, true, c), c);
+    expect(L.roundBanked(g)).toBe(1);
+    // maximum d'une partie à 12 : 35 papillotes, pour un stock d'environ 40
+    expect(g.plan.reduce((s, p) => s + L.topValue(g) * p.multiplier, 0)).toBe(35);
+  });
+
   it('la cagnotte de manche plafonne à 100', () => {
     let g = playing();
     for (let k = 0; k < 20 && g.phase === 'playing'; k++) {
@@ -232,5 +243,48 @@ describe('questions personnalisées', () => {
       }
       g = L.answer(g, false, c());
     }
+  });
+});
+
+describe('thèmes de la manche', () => {
+  const start = (cats: string[], n = 4) => L.startRound(L.setRoundCategories(L.startGame(mkPlayers(n), ctx()), cats), ctx());
+  const cat = (g: GameState) => DEFAULT_QUESTIONS.find((q) => q.id === g.currentQuestionId)!.category;
+
+  it('ne pose que les thèmes choisis, puis complète sans doublon une fois épuisés', () => {
+    const themes = ['Lorraine', 'Musique'];
+    const total = DEFAULT_QUESTIONS.filter((q) => themes.includes(q.category)).length;
+    let g = start(themes);
+    for (let i = 0; i < total; i++) {
+      expect(themes).toContain(cat(g));
+      g = L.answer(g, false, ctx());
+    }
+    expect(themes).not.toContain(cat(g));
+    expect(new Set(g.usedQuestionIds).size).toBe(total + 1);
+  });
+
+  it('perso : seulement dans le thème choisi, sinon gardée pour plus tard', () => {
+    const perso = { id: 'perso', category: 'Famille', difficulty: 1 as const, question: 'Q', answer: 'A', forPlayers: ['J0'] };
+    const c = { ...ctx(), questions: [...DEFAULT_QUESTIONS, perso] };
+    const begin = (cats: string[]) => L.startRound(L.setRoundCategories(L.startGame(mkPlayers(4), c), cats), c);
+    expect(begin([]).currentQuestionId).toBe('perso');
+    expect(begin(['Famille']).currentQuestionId).toBe('perso');
+    expect(begin(['Musique']).usedQuestionIds).not.toContain('perso');
+  });
+
+  it('le choix ne vaut que pour la manche, et le face-à-face reste tous thèmes', () => {
+    let g = L.goToVote(L.endRound(start(['Musique'], 3), 1));
+    for (let i = 0; i < 3; i++) g = L.addVote(g, 'p2');
+    g = L.eliminationNext(L.reveal(g, [], () => 0), () => 0);
+    expect(g.phase).toBe('roundIntro');
+    expect(L.currentRound(g).categories).toBeUndefined();
+    g = L.startRound(L.setRoundCategories(g, ['Musique']), ctx());
+    g = L.chooseH2HStarter(L.goToVote(L.endRound(g, 1)), 'p0', ctx());
+    expect(cat(g)).not.toBe('Musique');
+  });
+
+  it('compte les questions restantes par thème', () => {
+    const g = start(['Musique']);
+    const left = L.themeCounts(g, DEFAULT_QUESTIONS, L.DEFAULT_SETTINGS).find((t) => t.category === 'Musique')!.left;
+    expect(left).toBe(DEFAULT_QUESTIONS.filter((q) => q.category === 'Musique').length - 1);
   });
 });

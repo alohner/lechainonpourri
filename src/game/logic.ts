@@ -124,6 +124,8 @@ function targetPlayer(g: GameState): Player | undefined {
  * 1. une question perso écrite pour ce joueur, s'il en reste ;
  * 2. sinon une question générale qui respecte son profil (difficultés, catégories) ;
  * 3. sinon on relâche les filtres ; les questions perso des autres ne sont jamais posées.
+ * Si l'animateur a choisi des thèmes pour la manche, 1 et 2 se font d'abord dans ces thèmes
+ * (les perso hors thème attendent une autre manche) ; une fois épuisés, on complète avec le reste.
  */
 export function drawQuestion(g: GameState, ctx: Ctx): GameState {
   const used = new Set(g.usedQuestionIds);
@@ -134,8 +136,15 @@ export function drawQuestion(g: GameState, ctx: Ctx): GameState {
   const mine = player ? ctx.questions.filter((q) => isFor(q, player.name)) : [];
 
   const fresh = (qs: Question[]) => qs.filter((q) => !used.has(q.id));
+  const themes = g.phase === 'playing' ? (currentRound(g).categories ?? []) : []; // le face-à-face reste tous thèmes
+  const inTheme = (q: Question) => themes.includes(q.category);
   const pools = [
-    fresh(mine),
+    ...(themes.length
+      ? [
+          fresh(mine).filter(inTheme),
+          fresh(general).filter((q) => inTheme(q) && difficulties.includes(q.difficulty) && !excluded.includes(q.category)),
+        ]
+      : [fresh(mine)]),
     fresh(general).filter((q) => difficulties.includes(q.difficulty) && !excluded.includes(q.category)),
     fresh(general).filter((q) => difficulties.includes(q.difficulty)),
     fresh(general),
@@ -150,6 +159,19 @@ export function drawQuestion(g: GameState, ctx: Ctx): GameState {
   if (pool.length === 0) return { ...g, currentQuestionId: undefined };
   const q = pool[Math.floor(ctx.rng() * pool.length)];
   return { ...g, currentQuestionId: q.id, usedQuestionIds: [...usedIds, q.id] };
+}
+
+/** Thèmes proposables pour la manche, avec le nombre de questions pas encore posées (perso des joueurs en lice comprises). */
+export function themeCounts(g: GameState, questions: Question[], settings: Settings): { category: string; left: number }[] {
+  const used = new Set(g.usedQuestionIds);
+  const alive = alivePlayers(g);
+  const counts = new Map<string, number>();
+  for (const q of questions) {
+    if (settings.excludedCategories.includes(q.category)) continue;
+    if (isPersonal(q) ? !alive.some((p) => isFor(q, p.name)) : !settings.difficulties.includes(q.difficulty)) continue;
+    counts.set(q.category, (counts.get(q.category) ?? 0) + (used.has(q.id) ? 0 : 1));
+  }
+  return [...counts].map(([category, left]) => ({ category, left })).sort((a, b) => a.category.localeCompare(b.category, 'fr'));
 }
 
 export function drawPhrase(g: GameState, rng: () => number): { idx: number; used: number[] } {
@@ -204,6 +226,11 @@ export function startGame(players: Player[], ctx: Ctx): GameState {
   };
 }
 
+/** Avant le chrono : thèmes de la manche. Liste vide = tous les thèmes. */
+export function setRoundCategories(g: GameState, categories: string[]): GameState {
+  return g.phase === 'roundIntro' ? withRound(g, { categories }) : g;
+}
+
 export function startRound(g: GameState, ctx: Ctx): GameState {
   const r = currentRound(g);
   return drawQuestion(
@@ -242,7 +269,7 @@ export function endRound(g: GameState, now: number): GameState {
 
 /** Banque ! La valeur atteinte va dans la cagnotte de la manche, la chaîne repart de zéro. */
 export function bank(g: GameState, ctx: Ctx): GameState {
-  if (g.phase !== 'playing' || g.chainIndex === 0) return g;
+  if (g.phase !== 'playing' || chainValue(g) === 0) return g;
   const r = currentRound(g);
   const room = topValue(g) - roundBanked(g);
   const amount = Math.min(chainValue(g), room);

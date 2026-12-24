@@ -37,7 +37,13 @@ const roundLabel = (g: GameState) => {
 
 export function RoundIntro({ game }: { game: GameState }) {
   const act = useStore((s) => s.act);
+  const questions = useStore((s) => s.questions);
+  const settings = useStore((s) => s.settings);
   const r = L.currentRound(game);
+  const chosen = r.categories ?? [];
+  const themes = L.themeCounts(game, questions, settings);
+  const chosenLeft = themes.filter((t) => chosen.includes(t.category)).reduce((s, t) => s + t.left, 0);
+  const setThemes = (c: string[]) => act((g) => L.setRoundCategories(g, c), { undoable: false });
   const starter = L.playerById(game, r.starterId)!;
   const alive = L.alivePlayers(game);
   const final = r.multiplier === 3;
@@ -52,6 +58,11 @@ export function RoundIntro({ game }: { game: GameState }) {
         ? `Plus que deux. Cette manche compte triple : tout ce que vous banquez vaut trois fois plus. ${starter.name}, à vous de commencer.`
         :`Manche ${r.index + 1}. ${alive.length} joueurs, ${formatTime(r.durationSec * 1000)} au chrono. ${starter.name}, vous étiez le chaînon d’acier : à vous de commencer.`;
 
+  const themeLine =
+    chosen.length === 0 ? '' : ` ${chosen.length > 1 ? 'Les thèmes' : 'Le thème'} de cette manche : ${new Intl.ListFormat('fr').format(chosen)}.`;
+  const chip = (on: boolean) =>
+    cx('min-h-12 rounded-full border px-4 text-base md:text-lg disabled:opacity-40', on ? 'border-accent bg-accent font-bold text-bg' : 'border-line bg-surface text-ink');
+
   return (
     <Screen>
       <GameHeader
@@ -65,18 +76,51 @@ export function RoundIntro({ game }: { game: GameState }) {
           </>
         }
       />
-      <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
-        <span className="font-display text-[7rem] leading-none font-bold tabular md:text-[10rem]">{formatTime(r.durationSec * 1000)}</span>
-        <div className="flex items-center gap-4">
-          <Avatar player={starter} size="lg" />
-          <div className="flex flex-col items-start">
-            <span className="text-muted md:text-lg">Commence</span>
-            <span className="font-display text-3xl font-bold md:text-4xl">{starter.name}</span>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="my-auto flex flex-col items-center gap-6 text-center">
+          <div className="flex w-full flex-col items-center gap-6 wide:flex-row wide:gap-10">
+            <div className="flex shrink-0 flex-col items-center gap-5 wide:w-[400px]">
+              <span className="font-display text-[6rem] leading-none font-bold tabular md:text-[9rem]">{formatTime(r.durationSec * 1000)}</span>
+              <div className="flex items-center gap-4">
+                <Avatar player={starter} size="lg" />
+                <div className="flex flex-col items-start">
+                  <span className="text-muted md:text-lg">Commence</span>
+                  <span className="font-display text-3xl font-bold md:text-4xl">{starter.name}</span>
+                </div>
+              </div>
+              {final && <span className="rounded-full bg-accent px-4 py-1.5 text-lg font-bold text-bg">Cagnotte de la manche ×3</span>}
+            </div>
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-3 text-left">
+              <span className="eyebrow">Thèmes de la manche</span>
+              <div className="flex flex-wrap gap-2">
+                <button aria-pressed={chosen.length === 0} className={chip(chosen.length === 0)} onClick={() => setThemes([])}>
+                  Tous les thèmes
+                </button>
+                {themes.map(({ category, left }) => {
+                  const on = chosen.includes(category);
+                  return (
+                    <button
+                      key={category}
+                      aria-pressed={on}
+                      disabled={left === 0 && !on}
+                      className={chip(on)}
+                      onClick={() => setThemes(on ? chosen.filter((c) => c !== category) : [...chosen, category])}
+                    >
+                      {category} <span className="tabular opacity-70">· {left}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="m-0 text-sm text-muted md:text-base">
+                {chosen.length === 0
+                  ? 'Touche un ou plusieurs thèmes pour limiter les questions de cette manche.'
+                  : `${chosenLeft} question${chosenLeft > 1 ? 's' : ''} en réserve. S’il n’y en a plus, l’appli complète avec les autres thèmes.`}
+              </p>
+            </div>
           </div>
-        </div>
-        {final && <span className="rounded-full bg-accent px-4 py-1.5 text-lg font-bold text-bg">Cagnotte de la manche ×3</span>}
-        <div className="max-w-3xl">
-          <ReadAloud>{phrase}</ReadAloud>
+          <div className="max-w-4xl">
+            <ReadAloud>{phrase + themeLine}</ReadAloud>
+          </div>
         </div>
       </div>
       <Btn className="h-20 shrink-0 text-2xl wide:mx-auto wide:w-[480px]" onClick={() => {
@@ -158,11 +202,11 @@ export function Playing({ game }: { game: GameState }) {
 
   const controls = (
     <div className="flex shrink-0 flex-col gap-3">
-      <Btn variant="outline" className="h-16 text-xl tracking-wider md:h-20 md:text-2xl" disabled={!running || game.chainIndex === 0} onClick={() => {
+      <Btn variant="outline" className="h-16 text-xl tracking-wider md:h-20 md:text-2xl" disabled={!running || L.chainValue(game) === 0} onClick={() => {
         A.bankChime(L.chainValue(game));
         act(L.bank);
       }}>
-        BANQUE{game.chainIndex > 0 && ` · ${L.chainValue(game)}`}
+        BANQUE{L.chainValue(game) > 0 && ` · ${L.chainValue(game)}`}
       </Btn>
       <div className="grid grid-cols-2 gap-3">
         <Btn variant="ko" className="h-24 text-3xl md:h-32 md:text-4xl" disabled={!running} onClick={() => act((g, c) => L.answer(g, false, c))}>

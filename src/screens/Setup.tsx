@@ -40,7 +40,7 @@ export function Setup() {
 
   const applyChain = (text: string) => {
     setChainText(text);
-    const nums = text.split(/[,;\s]+/).map(Number).filter((n) => n > 0);
+    const nums = text.split(/[,;\s]+/).filter(Boolean).map(Number).filter((n) => n >= 0);
     if (nums.length >= 3 && nums.every((n, i) => i === 0 || n > nums[i - 1])) setSettings({ chain: nums });
   };
 
